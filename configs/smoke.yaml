@@ -1,0 +1,67 @@
+environment:
+  num_products: 20
+  num_essential: 6
+  num_non_essential: 14
+  max_steps: 48
+  base_prices:
+    essential_range: [5.0, 100.0]
+    non_essential_range: [10.0, 250.0]
+  demand:
+    base_mean: 60
+    base_std: 12
+    surge_multiplier_range: [2.0, 4.0]
+    surge_probability: 0.10
+    seasonality_amplitude: 0.2
+  competition:
+    enabled: true
+    price_noise_std: 0.05
+    undercut_probability: 0.08
+  inventory:
+    initial_range: [100, 400]
+    restock_rate: 20
+
+fairness:
+  max_essential_markup: 0.10
+  fairness_budget: 0.01
+  surge_detection_threshold: 1.35
+  constraint_type: "lagrangian"
+  reward_penalty_coef: 25.0
+
+agent:
+  algorithm: "ppo_lagrangian"
+  hidden_sizes: [64, 64]
+  learning_rate: 3.0e-4
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_epsilon: 0.2
+  entropy_coef: 0.005
+  value_coef: 0.5
+  max_grad_norm: 0.5
+  ppo_epochs: 4
+  batch_size: 32
+  rollout_steps: 256
+  lagrangian:
+    initial_lambda: 2.0
+    lambda_lr: 0.2
+    lambda_max: 100.0
+
+training:
+  total_timesteps: 5000
+  eval_frequency: 2500
+  eval_episodes: 5
+  checkpoint_frequency: 5000
+  seed: 42
+  log_dir: "logs/smoke/"
+  checkpoint_dir: "checkpoints/smoke/"
+
+scenarios:
+  flood:
+    surge_multiplier: 4.0
+    duration_steps: 24
+  festival:
+    surge_multiplier: 2.0
+    duration_steps: 36
+  competitor_undercut:
+    undercut_percentage: 0.2
+    affected_products: "essential"
+    duration_steps: 18

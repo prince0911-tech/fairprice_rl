@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -124,6 +125,12 @@ class Evaluator:
         """Evaluate rule-based price cap baseline on all scenarios."""
         return self._evaluate_baseline("rule_based", num_episodes)
 
+    def evaluate_hard_clip_baseline(
+        self, num_episodes: int = 20
+    ) -> dict[str, dict[str, Any]]:
+        """Evaluate a fairness-safe hard-clip baseline on all scenarios."""
+        return self._evaluate_baseline("hard_clip", num_episodes)
+
     def _evaluate_baseline(
         self, baseline_type: str, num_episodes: int
     ) -> dict[str, dict[str, Any]]:
@@ -131,16 +138,22 @@ class Evaluator:
         results = {}
         scenarios_cfg = self.config.get("scenarios", {})
         rng = np.random.default_rng(self.seed + 5000)
+        env_config = self.config
+        if baseline_type == "hard_clip":
+            env_config = deepcopy(self.config)
+            env_config["fairness"]["constraint_type"] = "hard_clip"
 
         for scenario_name, scen_cfg in scenarios_cfg.items():
             scheduler = ScenarioScheduler(rng=rng)
             scenario = create_scenario_from_config(scenario_name, scen_cfg, rng=rng)
             scheduler.add_scenario(scenario)
-            env = DynamicPricingEnv(self.config, scheduler)
+            env = DynamicPricingEnv(env_config, scheduler)
 
             all_rewards: list[float] = []
             all_revenues: list[float] = []
             all_violations: list[float] = []
+            all_essential_markups: list[float] = []
+            all_non_essential_markups: list[float] = []
 
             for ep in range(num_episodes):
                 obs, _ = env.reset(seed=self.seed + ep)
@@ -152,9 +165,11 @@ class Evaluator:
                     if baseline_type == "random":
                         action = env.action_space.sample()
                     else:
-                        # Rule-based: cap essentials at 1.15x, price non-essentials at 1.5x
+                        # Keep essentials slightly below the configured cap to avoid
+                        # floating-point equality issues while staying fairness-safe.
                         action = np.ones(env.num_products, dtype=np.float32)
-                        action[env.is_essential] = 1.0 + self.config["fairness"]["max_essential_markup"]
+                        essential_cap = self.config["fairness"]["max_essential_markup"]
+                        action[env.is_essential] = 1.0 + max(essential_cap - 0.01, 0.0)
                         action[~env.is_essential] = 1.5
 
                     obs, reward, terminated, truncated, info = env.step(action)
@@ -165,6 +180,11 @@ class Evaluator:
                 all_rewards.append(ep_reward)
                 all_revenues.append(ep_revenue)
                 all_violations.append(info.get("violation_rate", 0.0))
+                details = info.get("constraint_details", {})
+                all_essential_markups.append(details.get("mean_essential_markup", 0.0))
+                all_non_essential_markups.append(
+                    details.get("mean_non_essential_markup", 0.0)
+                )
 
             results[scenario_name] = {
                 "scenario": scenario_name,
@@ -173,6 +193,8 @@ class Evaluator:
                 "std_reward": float(np.std(all_rewards)),
                 "mean_revenue": float(np.mean(all_revenues)),
                 "mean_violation_rate": float(np.mean(all_violations)),
+                "mean_essential_markup": float(np.mean(all_essential_markups)),
+                "mean_non_essential_markup": float(np.mean(all_non_essential_markups)),
             }
         return results
 
@@ -198,6 +220,7 @@ class Evaluator:
         table.add_column("Mean Reward", justify="right")
         table.add_column("Mean Revenue", justify="right")
         table.add_column("Violation Rate", justify="right", style="red")
+        table.add_column("Ess. Markup", justify="right")
 
         for name, metrics in results.items():
             table.add_row(
@@ -205,6 +228,7 @@ class Evaluator:
                 f"{metrics.get('mean_reward', 0):.2f}",
                 f"{metrics.get('mean_revenue', 0):.0f}",
                 f"{metrics.get('mean_violation_rate', 0):.4f}",
+                f"{metrics.get('mean_essential_markup', 0):.4f}",
             )
         console.print(table)
 

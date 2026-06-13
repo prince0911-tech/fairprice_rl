@@ -130,6 +130,18 @@ class TestViolationTracking:
         lagrangian_constraint.evaluate(high_prices, base, is_ess, surge)
         assert lagrangian_constraint.cumulative_violation_rate == pytest.approx(0.5)
 
+    def test_violation_rate_tracks_fraction_of_constrained_products(self, lagrangian_constraint):
+        lagrangian_constraint.reset()
+        base = np.array([10.0, 20.0, 30.0])
+        is_ess = np.array([True, True, False])
+        surge = np.array([True, True, True])
+        prices = np.array([20.0, 20.0, 30.0])  # Only first essential violates
+
+        result = lagrangian_constraint.evaluate(prices, base, is_ess, surge)
+
+        assert result.details["violation_fraction"] == pytest.approx(0.5)
+        assert lagrangian_constraint.cumulative_violation_rate == pytest.approx(0.5)
+
     def test_reset_clears_history(self, lagrangian_constraint):
         base = np.array([10.0])
         lagrangian_constraint.evaluate(

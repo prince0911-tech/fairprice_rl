@@ -44,7 +44,7 @@ class FairnessConstraint(ABC):
 
     @property
     def cumulative_violation_rate(self) -> float:
-        """Return the cumulative fraction of steps with violations."""
+        """Return the average fraction of constrained products in violation."""
         if not self._violation_history:
             return 0.0
         return float(np.mean(self._violation_history))
@@ -69,16 +69,18 @@ class LagrangianConstraint(FairnessConstraint):
         surge_active: np.ndarray,
     ) -> ConstraintResult:
         markups = (prices - base_prices) / (base_prices + 1e-8)
-        max_allowed = np.where(
-            is_essential & surge_active,
-            self.max_essential_markup,
-            np.inf,
-        )
+        constrained_mask = is_essential & surge_active
+        max_allowed = np.where(constrained_mask, self.max_essential_markup, np.inf)
         violations = markups > max_allowed
         excess = np.maximum(markups - max_allowed, 0.0)
         excess = np.where(np.isinf(max_allowed), 0.0, excess)
-        constraint_cost = float(np.mean(excess))
-        self._violation_history.append(float(np.any(violations)))
+        if np.any(constrained_mask):
+            constraint_cost = float(np.mean(excess[constrained_mask]))
+            violation_fraction = float(np.mean(violations[constrained_mask]))
+        else:
+            constraint_cost = 0.0
+            violation_fraction = 0.0
+        self._violation_history.append(violation_fraction)
 
         return ConstraintResult(
             violations=violations,
@@ -87,6 +89,8 @@ class LagrangianConstraint(FairnessConstraint):
                 "markups": markups,
                 "excess": excess,
                 "num_violations": int(np.sum(violations)),
+                "constrained_products": int(np.sum(constrained_mask)),
+                "violation_fraction": violation_fraction,
                 "mean_essential_markup": (
                     float(np.mean(markups[is_essential])) if np.any(is_essential) else 0.0
                 ),
@@ -112,11 +116,8 @@ class HardClipConstraint(FairnessConstraint):
         surge_active: np.ndarray,
     ) -> ConstraintResult:
         markups = (prices - base_prices) / (base_prices + 1e-8)
-        max_allowed = np.where(
-            is_essential & surge_active,
-            self.max_essential_markup,
-            np.inf,
-        )
+        constrained_mask = is_essential & surge_active
+        max_allowed = np.where(constrained_mask, self.max_essential_markup, np.inf)
         violations = markups > max_allowed
         max_prices = base_prices * (
             1.0 + np.where(np.isinf(max_allowed), markups, max_allowed)
@@ -124,8 +125,13 @@ class HardClipConstraint(FairnessConstraint):
         clipped_prices = np.minimum(prices, max_prices)
         excess = np.maximum(markups - max_allowed, 0.0)
         excess = np.where(np.isinf(max_allowed), 0.0, excess)
-        constraint_cost = float(np.mean(excess))
-        self._violation_history.append(float(np.any(violations)))
+        if np.any(constrained_mask):
+            constraint_cost = float(np.mean(excess[constrained_mask]))
+            violation_fraction = float(np.mean(violations[constrained_mask]))
+        else:
+            constraint_cost = 0.0
+            violation_fraction = 0.0
+        self._violation_history.append(violation_fraction)
 
         return ConstraintResult(
             violations=violations,
@@ -135,6 +141,8 @@ class HardClipConstraint(FairnessConstraint):
                 "markups": markups,
                 "num_violations": int(np.sum(violations)),
                 "num_clipped": int(np.sum(clipped_prices < prices)),
+                "constrained_products": int(np.sum(constrained_mask)),
+                "violation_fraction": violation_fraction,
             },
         )
 

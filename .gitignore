@@ -9,6 +9,7 @@ build/
 .venv/
 venv/
 env/
+.pytest_cache/
 .vscode/
 .idea/
 *.swp
@@ -18,5 +19,6 @@ outputs/
 results/
 plots/
 runs/
+test_artifacts/
 .DS_Store
 .ipynb_checkpoints/

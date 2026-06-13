@@ -47,6 +47,7 @@ class DynamicPricingEnv(gym.Env):
         self.inventory_cfg = env_cfg["inventory"]
 
         self.surge_threshold = self.fairness_cfg["surge_detection_threshold"]
+        self.reward_penalty_coef = self.fairness_cfg.get("reward_penalty_coef", 0.0)
         self.constraint: FairnessConstraint = create_constraint(self.fairness_cfg)
         self.scenario_scheduler = scenario_scheduler or ScenarioScheduler()
 
@@ -167,12 +168,17 @@ class DynamicPricingEnv(gym.Env):
 
         # Normalize revenue to reasonable reward scale
         max_possible = float(np.sum(self.base_prices * 3.0 * self.base_demand))
-        reward = revenue / (max_possible + 1e-8) * 100.0
+        revenue_reward = revenue / (max_possible + 1e-8) * 100.0
+        fairness_penalty = self.reward_penalty_coef * constraint_result.constraint_cost
+        reward = revenue_reward - fairness_penalty
 
         obs = self._get_observation()
         info = self._get_info(prices, revenue, constraint_result.constraint_cost, sales)
         info["constraint_cost"] = constraint_result.constraint_cost
         info["constraint_details"] = constraint_result.details
+        info["revenue_reward"] = revenue_reward
+        info["fairness_penalty"] = fairness_penalty
+        info["reward"] = reward
 
         return obs, reward, terminated, truncated, info
 

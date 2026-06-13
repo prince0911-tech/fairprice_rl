@@ -65,6 +65,7 @@ def _apply_defaults(config: dict[str, Any]) -> dict[str, Any]:
             "fairness_budget": 0.05,
             "surge_detection_threshold": 1.5,
             "constraint_type": "lagrangian",
+            "reward_penalty_coef": 10.0,
         },
         "agent": {
             "algorithm": "ppo_lagrangian",

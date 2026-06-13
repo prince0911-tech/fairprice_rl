@@ -1,10 +1,11 @@
 """Tests for the PPO-Lagrangian agent."""
 
-import tempfile
+import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
+import torch
 
 from fairprice_rl.agent import PPOLagrangianAgent, RolloutBuffer
 
@@ -129,13 +130,18 @@ class TestSaveLoad:
     def test_save_load_roundtrip(self, agent, config):
         obs_dim = config["environment"]["num_products"] * 7
         obs = np.random.randn(obs_dim).astype(np.float32)
+        obs_tensor = torch.FloatTensor(obs).unsqueeze(0).to(agent.device)
 
-        # Get action before save
-        action_before, _, _, _ = agent.select_action(obs)
+        with torch.no_grad():
+            dist_before, value_before = agent.actor_critic(obs_tensor)
+            constraint_before = agent.constraint_critic(obs_tensor)
         lambda_before = agent.lagrange_lambda
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            path = Path(tmpdir) / "test_model.pt"
+        test_dir = Path("test_artifacts") / "save_load_roundtrip"
+        test_dir.mkdir(parents=True, exist_ok=True)
+        path = test_dir / "test_model.pt"
+
+        try:
             agent.save(path)
 
             # Create new agent and load
@@ -144,9 +150,21 @@ class TestSaveLoad:
             )
             new_agent.load(path)
 
-            action_after, _, _, _ = new_agent.select_action(obs)
-            assert np.allclose(action_before, action_after, atol=1e-5)
+            with torch.no_grad():
+                dist_after, value_after = new_agent.actor_critic(obs_tensor)
+                constraint_after = new_agent.constraint_critic(obs_tensor)
+
+            assert np.allclose(
+                dist_before.mean.cpu().numpy(),
+                dist_after.mean.cpu().numpy(),
+                atol=1e-5,
+            )
+            assert value_after.item() == pytest.approx(value_before.item())
+            assert constraint_after.item() == pytest.approx(constraint_before.item())
             assert new_agent.lagrange_lambda == pytest.approx(lambda_before)
+        finally:
+            if test_dir.exists():
+                shutil.rmtree(test_dir, ignore_errors=True)
 
 
 class TestRolloutBuffer:

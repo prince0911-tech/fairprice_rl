@@ -65,6 +65,11 @@ def compare(
     rule_results = evaluator.evaluate_rule_based_baseline(episodes)
     evaluator.print_results_table(rule_results, "Rule-Based Baseline")
 
+    # Hard-clip baseline
+    console.print("\n[cyan]Hard-Clip Safety Baseline:[/cyan]")
+    hard_clip_results = evaluator.evaluate_hard_clip_baseline(episodes)
+    evaluator.print_results_table(hard_clip_results, "Hard-Clip Baseline")
+
     # Comparison table
     console.print("\n[bold]=== Comparison Summary ===[/bold]")
     table = Table(title="Method Comparison (averaged across scenarios)")
@@ -76,6 +81,7 @@ def compare(
         ("FairPrice-RL", fairprice_results),
         ("Random", random_results),
         ("Rule-Based", rule_results),
+        ("Hard-Clip", hard_clip_results),
     ]
 
     pareto_points = []

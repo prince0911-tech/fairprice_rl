@@ -25,6 +25,7 @@ fairness:
   fairness_budget: 0.05
   surge_detection_threshold: 1.5
   constraint_type: "lagrangian"
+  reward_penalty_coef: 10.0
 
 agent:
   algorithm: "ppo_lagrangian"
@@ -45,7 +46,7 @@ agent:
     lambda_max: 100.0
 
 training:
-  total_timesteps: 500000
+  total_timesteps: 50000
   eval_frequency: 10000
   eval_episodes: 20
   checkpoint_frequency: 50000

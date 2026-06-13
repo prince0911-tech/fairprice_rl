@@ -85,6 +85,38 @@ class TestEnvironmentStep:
             _, _, _, _, info = env.step(action)
             assert info["revenue"] >= 0
 
+    def test_reward_includes_fairness_penalty(self, config):
+        config = {
+            **config,
+            "fairness": {**config["fairness"], "reward_penalty_coef": 20.0},
+        }
+        env = DynamicPricingEnv(config)
+        env.reset(seed=42)
+
+        action = np.ones(env.num_products, dtype=np.float32)
+        action[env.is_essential] = 3.0
+
+        _, reward, _, _, info = env.step(action)
+
+        assert info["fairness_penalty"] >= 0
+        assert reward == pytest.approx(info["revenue_reward"] - info["fairness_penalty"])
+
+    def test_violation_rate_is_fractional(self, config):
+        env = DynamicPricingEnv(config)
+        env.reset(seed=42)
+        env.surge_active = np.zeros(env.num_products, dtype=bool)
+        env.surge_active[:2] = True
+
+        prices = env.base_prices.copy()
+        prices[0] *= 1.5
+        prices[1] *= 1.0
+
+        result = env.constraint.evaluate(
+            prices, env.base_prices, env.is_essential, env.surge_active
+        )
+
+        assert result.details["violation_fraction"] == pytest.approx(0.5)
+
 
 class TestSurgeDetection:
     """Test surge detection logic."""

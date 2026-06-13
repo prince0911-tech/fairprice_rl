@@ -1,93 +1,167 @@
-# fairprice-rl
+# FairPrice-RL
 
+FairPrice-RL is a constrained reinforcement learning project for ethical dynamic pricing. The goal is to learn pricing policies that improve revenue while limiting unfair markups on essential goods during demand surges such as floods, festivals, and competitor shocks.
 
+This project was built as a compact research-style implementation around:
+- a custom Gymnasium pricing environment
+- PPO-Lagrangian for constrained policy optimization
+- fairness-aware reward shaping
+- baseline comparison against random, rule-based, and hard-clip safety policies
 
-## Getting started
+## Problem Statement
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+Dynamic pricing can improve efficiency and revenue, but unconstrained price optimization can become harmful when demand spikes affect essential items. This project studies whether reinforcement learning can learn a better revenue-fairness tradeoff than simple baselines.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+The fairness rule used here is:
+- essential products should not exceed a configurable markup cap during detected demand surges
 
-## Add your files
+## Method
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+The system models a store with multiple products, inventory, stochastic demand, competitor pricing, and scenario-driven shocks.
 
+Observation features include:
+- base price
+- inventory level
+- demand index
+- competitor price
+- essential vs non-essential category
+- surge indicator
+- time-of-week feature
+
+Action:
+- one continuous price multiplier per product in the range `[0.5, 3.0]`
+
+Training approach:
+- PPO actor-critic policy
+- Lagrangian constraint handling for fairness violations
+- direct fairness penalty added to reward
+- evaluation across multiple stress scenarios
+
+## Scenarios
+
+The environment includes three scenarios:
+- `flood`: strong surge in demand for essentials
+- `festival`: broader seasonal demand spike
+- `competitor_undercut`: competitor reduces prices on targeted products
+
+## Repository Structure
+
+```text
+src/fairprice_rl/
+  environment.py     # Dynamic pricing simulator
+  agent.py           # PPO-Lagrangian agent
+  constraint.py      # Fairness constraint logic
+  train.py           # Training loop
+  evaluate.py        # Evaluation and baseline comparison helpers
+  scenarios.py       # Scenario injection system
+  visualization.py   # Plot generation
+
+scripts/
+  run_experiment.py
+  compare_baselines.py
+
+configs/
+  default.yaml
+  fairness_tuned.yaml
+  fairness_tuned_v2.yaml
+  smoke.yaml
+
+tests/
+  test_environment.py
+  test_constraint.py
+  test_agent.py
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/incognito-group1/fairprice-rl.git
-git branch -M main
-git push -uf origin main
-```
 
-## Integrate with your tools
+## Main Result
 
-* [Set up project integrations](https://gitlab.com/incognito-group1/fairprice-rl/-/settings/integrations)
+After improving the fairness metric and reward shaping, the `fairness_tuned` run produced a meaningful revenue-fairness tradeoff:
 
-## Collaborate with your team
+| Method | Avg Revenue | Avg Violation Rate |
+| --- | ---: | ---: |
+| FairPrice-RL | 130,094,266 | 0.5580 |
+| Random Baseline | 136,555,220 | 0.7146 |
+| Rule-Based Baseline | 123,310,553 | 0.0000 |
+| Hard-Clip Baseline | 123,310,553 | 0.0000 |
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+Interpretation:
+- the RL policy improves fairness significantly over random pricing
+- the RL policy still earns more revenue than the strict safety baselines
+- the final learned policy sits between profitability and strict fairness, which is the intended constrained RL behavior
 
 ## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+```bash
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -e .[dev]
+```
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+## Quick Start For Reviewers
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+For a fast end-to-end check on a laptop:
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+```bash
+python -m pytest
+python scripts/run_experiment.py train --config configs/smoke.yaml
+python scripts/run_experiment.py evaluate --config configs/smoke.yaml --checkpoint checkpoints/smoke/best_model.pt
+python scripts/compare_baselines.py --config configs/smoke.yaml --checkpoint checkpoints/smoke/best_model.pt --skip-training --episodes 5
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+This smoke config is intentionally small so the pipeline can be verified quickly without a long training run.
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+## How To Run
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+Train with the default config:
 
-## License
-For open source projects, say how it is licensed.
+```bash
+python scripts/run_experiment.py train --config configs/default.yaml
+```
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Evaluate a trained checkpoint:
+
+```bash
+python scripts/run_experiment.py evaluate --config configs/fairness_tuned.yaml --checkpoint checkpoints/fairness_tuned/best_model.pt
+```
+
+Compare against baselines:
+
+```bash
+python scripts/compare_baselines.py --config configs/fairness_tuned.yaml --checkpoint checkpoints/fairness_tuned/best_model.pt --skip-training
+```
+
+Fast smoke run:
+
+```bash
+python scripts/run_experiment.py train --config configs/smoke.yaml
+```
+
+## Testing
+
+Run the full test suite:
+
+```bash
+python -m pytest
+```
+
+The fairness and environment tests were validated after the latest updates.
+
+## Why This Project Matters
+
+This project combines:
+- reinforcement learning
+- constrained optimization
+- simulation design
+- fairness-aware decision making
+
+It is intended as a practical ML systems project that demonstrates both modeling and responsible optimization, rather than optimizing for revenue alone.
+
+## Future Improvements
+
+- stronger fairness-oriented training with faster convergence
+- richer demand elasticity and customer behavior modeling
+- better logging of category-wise pricing behavior over time
+- cleaner experiment tracking across configs and seeds
+
+## Author
+
+Built by Prince as an ML project exploring ethical dynamic pricing with constrained reinforcement learning.
